@@ -8,6 +8,7 @@ import productRouter from "./routers/productRouter.js";
 import cors from "cors";
 import dotenv from "dotenv";
 import orderRouter from "./routers/orderRouter.js";
+import reviewRouter from "./routers/reviewRouter.js";
 
 dotenv.config();   // Load environment variables from .env file
 
@@ -102,6 +103,7 @@ app.use(authenticateUser);
 app.use("/api/users", userRouter);
 app.use("/api/products", productRouter)
 app.use("/api/orders", orderRouter);
+app.use("/api/reviews", reviewRouter);
 
 // Delay listening until MongoDB is reachable so the server does not start in a broken state.
 async function startServer() {
