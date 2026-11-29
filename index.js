@@ -1,6 +1,5 @@
 import express from "express";   // Importing the Express framework
 import mongoose from "mongoose";   // Importing Mongoose for MongoDB interactions
-// Used to override DNS resolution when the current resolver cannot handle Atlas SRV lookups.
 import dns from "node:dns";
 import userRouter from "./routers/userRouter.js";
 import authenticateUser from "./middlewares/authentication.js";
@@ -10,6 +9,7 @@ import dotenv from "dotenv";
 import orderRouter from "./routers/orderRouter.js";
 import reviewRouter from "./routers/reviewRouter.js";
 import settingsRouter from "./routers/settingsRouter.js";
+import aiRouter from "./routers/aiRouter.js";
 
 dotenv.config();   // Load environment variables from .env file
 
@@ -106,6 +106,8 @@ app.use("/api/products", productRouter)
 app.use("/api/orders", orderRouter);
 app.use("/api/reviews", reviewRouter);
 app.use("/api/settings", settingsRouter);
+
+app.use("/api/ai", aiRouter);
 
 // Delay listening until MongoDB is reachable so the server does not start in a broken state.
 async function startServer() {
