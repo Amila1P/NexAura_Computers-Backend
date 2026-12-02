@@ -1,9 +1,10 @@
+import mongoose from "mongoose";
 import { generateText } from "../../utils/geminiService.js";
 import Product from "../../models/product.js";
 
 export async function chatWithAi(req, res) {
     try {
-        const { message, history = [] } = req.body;
+        const { message, history = [], currentProductId = null } = req.body;
 
         if (!message || message.trim() === "") {
             return res.status(400).json({ message: "Message is required." });
@@ -24,16 +25,45 @@ export async function chatWithAi(req, res) {
             })
             .join("\n");
 
+        // 2. Customer Product Overview පිටුවක ඉඳන් ඇහුවොත්, ඒ product එකේ FULL specs ගැනීම
+        let currentProductContext = "";
+        if (currentProductId) {
+            const productQuery = mongoose.Types.ObjectId.isValid(currentProductId)
+                ? { $or: [{ productId: currentProductId }, { _id: currentProductId }] }
+                : { productId: currentProductId };
+
+            const activeProduct = await Product.findOne(productQuery).lean();
+
+            if (activeProduct) {
+                const priceInfo =
+                    activeProduct.labeledPrice && activeProduct.labeledPrice > activeProduct.price
+                        ? `LKR ${activeProduct.labeledPrice} (Discounted to LKR ${activeProduct.price})`
+                        : `LKR ${activeProduct.price}`;
+
+                currentProductContext = `
+CURRENTLY VIEWED PRODUCT (Customer is on this product page right now):
+- ID: ${activeProduct.productId || activeProduct._id}
+- Name: ${activeProduct.name}
+- Brand: ${activeProduct.brand || "N/A"}
+- Category: ${activeProduct.category || "N/A"}
+- Price: ${priceInfo}
+- Availability: ${activeProduct.stock > 0 ? `In Stock (${activeProduct.stock} units)` : "Out of Stock"}
+- Full Description & Specs:
+${activeProduct.description || "No detailed description provided."}
+`;
+            }
+        }
+
 
         const recentHistory = history
             .slice(-6)
             .map((h) => `${h.role === "user" ? "Customer" : "NexBot"}: ${h.text}`)
             .join("\n");
 
-        // System Prompt + Live Store Context + History
+        // 4. Unified Prompt (Store-wide + Product-specific)
         const prompt = `
-You are "NexBot", the friendly, knowledgeable AI Shopping Assistant for "NexAura Computers", a PC and tech hardware store in Sri Lanka.
-
+You are "NexBot", the friendly, knowledgeable AI Shopping & Hardware Assistant for "NexAura Computers", a PC and tech hardware store in Sri Lanka.
+${currentProductContext}
 STORE PRODUCT CATALOG (IN-STOCK ONLY):
 ${productCatalog || "No products currently listed."}
 
@@ -41,18 +71,19 @@ CONVERSATION HISTORY:
 ${recentHistory || "No previous messages."}
 
 CUSTOMER MESSAGE:
-"${message}"
+"${message.trim()}"
 
 RULES:
 1. Reply in the same language the customer uses (English, Sinhala, or Singlish).
-2. ONLY recommend products that exist in the STORE PRODUCT CATALOG above. Never invent products or fake prices.
-3. Keep replies concise, helpful, and friendly (2-4 sentences max unless comparing items).
-4. Always return ONLY valid JSON in this exact structure (no markdown code fences):
+2. If CURRENTLY VIEWED PRODUCT is provided above and the customer refers to "this", "it", or asks about specs, gaming, coding, compatibility, or pros/cons, answer specifically about that product using its full specs.
+3. ONLY recommend products that exist in the STORE PRODUCT CATALOG above. Never invent products, fake warranties, or fake prices.
+4. Keep replies clear, practical, and concise (2-5 sentences or brief bullet points).
+5. Always return ONLY valid JSON in this exact structure (no markdown code fences):
 {
   "reply": "Your helpful response text here",
   "recommendedIds": ["ID1", "ID2"]
 }
-5. Include up to 3 relevant product IDs in "recommendedIds" ONLY when recommending specific products. Otherwise return an empty array [].
+6. Do NOT include the CURRENTLY VIEWED PRODUCT's own ID in "recommendedIds". Include up to 3 IDs ONLY when suggesting alternatives, upgrades, or other products from the catalog; otherwise return [].
         `.trim();
 
         const rawResponse = await generateText(prompt);
@@ -81,7 +112,10 @@ RULES:
         const recommendedProducts = products
             .filter((p) => {
                 const id = String(p.productId || p._id);
-                return recommendedIds.map(String).includes(id);
+                return (
+                    recommendedIds.map(String).includes(id) &&
+                    id !== String(currentProductId)
+                );
             })
             .slice(0, 3)
             .map((p) => ({
