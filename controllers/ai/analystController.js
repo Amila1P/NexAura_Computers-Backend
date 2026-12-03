@@ -61,6 +61,7 @@ export async function generateAdminAnalytics(req, res) {
         const statusCounts = {};
         const productSalesMap = {};
         const categoryRevenueMap = {};
+        const citySalesMap = {};
 
         const productLookup = new Map();
         for (const p of products) {
@@ -77,6 +78,14 @@ export async function generateAdminAnalytics(req, res) {
 
             if (!isCancelled) {
                 totalRevenue += orderTotal;
+
+                const cityName = (order.city || "Unspecified").trim();
+
+                if (!citySalesMap[cityName]) {
+                    citySalesMap[cityName] = { city: cityName, orders: 0, revenue: 0 };
+                }
+                citySalesMap[cityName].orders += 1;
+                citySalesMap[cityName].revenue += orderTotal;
             }
 
             const lineItems =
@@ -232,16 +241,39 @@ RULES:
             };
         }
 
+
+        const categoryBreakdown = Object.entries(categoryRevenueMap)
+            .map(([category, revenue]) => ({
+                category,
+                revenue: Math.round(revenue),
+            }))
+            .sort((a, b) => b.revenue - a.revenue);
+
+        const topCities = Object.values(citySalesMap)
+            .map((c) => ({ ...c, revenue: Math.round(c.revenue) }))
+            .sort((a, b) => b.revenue - a.revenue)
+            .slice(0, 6);
+
         return res.status(200).json({
             generatedAt: new Date().toISOString(),
             metrics: {
                 timeframe: metricsSummary.timeframe,
+                totalProducts: metricsSummary.totalProducts,
                 totalRevenueLKR: metricsSummary.totalRevenueLKR,
                 totalOrders: metricsSummary.totalOrders,
+                validOrders: metricsSummary.validOrders,
                 averageOrderValueLKR: metricsSummary.averageOrderValueLKR,
                 lowStockCount: metricsSummary.lowStockCount,
                 outOfStockCount: metricsSummary.outOfStockCount,
                 pendingOrders: statusCounts.pending || 0,
+            },
+            tables: {
+                topSellingProducts,
+                lowStockItems: lowStockItems.slice(0, 10),
+                outOfStockItems: outOfStockItems.slice(0, 10),
+                slowMovingItems,
+                categoryBreakdown,
+                topCities,
             },
             analysis,
         });
