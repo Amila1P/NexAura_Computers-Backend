@@ -111,7 +111,9 @@ export async function updateProduct(req, res) {
         if (req.body.price !== undefined) updateFields.price = req.body.price;
         if (req.body.labelledPrice !== undefined) updateFields.labelledPrice = req.body.labelledPrice;
         if (req.body.description !== undefined) updateFields.description = req.body.description;
-        if (req.body.images !== undefined) updateFields.images = req.body.images;
+        if (Array.isArray(req.body.images) && req.body.images.length > 0) {
+            updateFields.images = req.body.images;
+        }
         if (req.body.brand !== undefined) updateFields.brand = req.body.brand;
         if (req.body.model !== undefined) updateFields.model = req.body.model;
         if (req.body.category !== undefined) updateFields.category = req.body.category;
